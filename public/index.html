@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Static · Music player</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <aside></aside>
+    <div id="shade"></div>
+    <main>
+      <header>
+        <button id="menu" aria-label="Menu"></button>
+        <form id="search">
+          <input
+            type="search"
+            maxlength="100"
+            placeholder="Search tracks, artists, genres"
+            aria-label="Search tracks, artists, genres"
+          /><kbd>/</kbd>
+        </form>
+        <button id="account"></button>
+      </header>
+      <section></section>
+    </main>
+    <footer>
+      <div id="now"></div>
+      <div id="transport">
+        <div id="buttons"></div>
+        <div class="timeline">
+          <span id="elapsed">0:00</span
+          ><input
+            aria-label="Seek"
+            type="range"
+            id="seek"
+            value="0"
+            max="1000"
+          /><span id="duration"></span>
+        </div>
+      </div>
+      <div id="sound">
+        <button id="queue" title="Play queue"></button
+        ><button id="mute" title="Mute"></button
+        ><input aria-label="Volume" id="volume" type="range" value="80" />
+      </div>
+    </footer>
+    <audio></audio>
+    <dialog></dialog>
+    <output role="status"></output>
+  </body>
+</html>
