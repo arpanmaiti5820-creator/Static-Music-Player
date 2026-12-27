@@ -986,6 +986,112 @@ async function authorize(action, data) {
     if ($("#error")) $("#error").textContent = e.message;
   }
 }
+// Share one Google Identity Services client across both account forms.
+let googleLoader,
+  googleInitialized = false;
+function getGoogleClient() {
+  if (window.google?.accounts?.id)
+    return Promise.resolve(window.google.accounts.id);
+  if (!googleLoader)
+    googleLoader = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const fail = () => {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error("Google sign-in could not load."));
+      };
+      const timer = setTimeout(fail, 12000);
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.onerror = fail;
+      script.onload = () => {
+        clearTimeout(timer);
+        const client = window.google?.accounts?.id;
+        if (client) resolve(client);
+        else fail();
+      };
+      document.head.appendChild(script);
+    }).catch((err) => {
+      googleLoader = null;
+      throw err;
+    });
+  return googleLoader;
+}
+async function showGoogleButton() {
+  const slot = $("#googleSignIn");
+  if (!slot) return;
+  const id = String(config.google || "").trim();
+  const fallback = (message, retry = false) => {
+    slot.innerHTML =
+      '<button type="button" class="outline wide" disabled style="opacity:.72">Continue with Google</button><small role="status" style="white-space:normal;text-align:center;line-height:1.5">' +
+      esc(message) +
+      "</small>";
+    if (retry) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "wide";
+      button.textContent = "Try again";
+      button.onclick = showGoogleButton;
+      slot.appendChild(button);
+    }
+  };
+  if (!id.endsWith(".apps.googleusercontent.com")) {
+    fallback("Google sign-in is not configured on this server.");
+    return;
+  }
+  slot.innerHTML =
+    '<button class="outline wide" type="button" disabled aria-busy="true">Continue with Google</button>';
+  try {
+    const client = await getGoogleClient();
+    if (!slot.isConnected || !dialog.open) return;
+    if (!googleInitialized) {
+      client.initialize({
+        client_id: id,
+        ux_mode: "popup",
+        auto_select: false,
+        callback: ({ credential }) => {
+          if (!dialog.open || !$("#googleSignIn")) return;
+          if (!credential) {
+            $("#error").textContent = "Google sign-in was not completed.";
+            return;
+          }
+          authorize("google", { credential });
+        },
+      });
+      googleInitialized = true;
+    }
+    const mount = document.createElement("div");
+    mount.style.cssText = "min-height:40px;display:flex;justify-content:center";
+    slot.replaceChildren(mount);
+    client.renderButton(mount, {
+      type: "standard",
+      text: "continue_with",
+      shape: "pill",
+      theme: "outline",
+      size: "large",
+      locale: "en",
+      width: Math.min(400, Math.floor(slot.clientWidth)),
+    });
+    setTimeout(() => {
+      if (
+        mount.isConnected &&
+        !mount.querySelector('iframe,button,[role="button"]')
+      )
+        fallback(
+          "Google sign-in is unavailable. Check your connection or browser settings.",
+          true,
+        );
+    }, 8000);
+  } catch {
+    if (slot.isConnected)
+      fallback(
+        "Google sign-in could not load. Check your connection or browser settings.",
+        true,
+      );
+  }
+}
+const googleSection =
+  '<div id="googleSignIn" style="min-height:40px;margin:4px 0 16px"></div><div style="display:flex;align-items:center;gap:12px;color:#bdbdc5;font-size:12px;margin:0 0 16px"><span style="flex:1;border-top:1px solid #424247"></span>or use email<span style="flex:1;border-top:1px solid #424247"></span></div>';
 function auth(mode) {
   if (config.user && mode !== "reset")
     return modal(
@@ -1008,7 +1114,8 @@ function auth(mode) {
   }[mode];
   modal(
     label,
-    "<form>" +
+    (login || register ? googleSection : "") +
+      "<form>" +
       (register
         ? '<input required name="name" maxlength="50" placeholder="Name">'
         : "") +
@@ -1027,8 +1134,7 @@ function auth(mode) {
       wide(
         login ? "auth:register" : "auth:login",
         login ? "Create account" : "Back to sign in",
-      ) +
-      '<div id="google"></div>',
+      ),
   );
   $("dialog form").onsubmit = (e) => {
     e.preventDefault();
@@ -1037,27 +1143,7 @@ function auth(mode) {
       code: reset,
     });
   };
-  if (config.google && (login || register)) {
-    const load = () => {
-      if (!$("#google")) return;
-      google.accounts.id.initialize({
-        client_id: config.google,
-        callback: ({ credential }) => authorize("google", { credential }),
-      });
-      google.accounts.id.renderButton($("#google"), {
-        theme: "filled_black",
-        size: "large",
-      });
-    };
-    if (window.google) load();
-    else {
-      const s = document.createElement("script");
-      s.src = "https://accounts.google.com/gsi/client";
-      s.onload = load;
-      s.onerror = () => ($("#error").textContent = "Google unavailable.");
-      document.head.append(s);
-    }
-  }
+  if (login || register) showGoogleButton();
 }
 function toggle() {
   if (!current) {
